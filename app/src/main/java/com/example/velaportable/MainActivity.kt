@@ -9952,12 +9952,13 @@ fun submenuItemsFor(category: String): List<String> =
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
 fun VelaBrowserScreen(modifier: Modifier = Modifier) {
-    var address by remember { mutableStateOf("https://www.google.com") }
-    var currentUrl by remember { mutableStateOf("https://www.google.com") }
+    val accent = Color(0xFFB7A5FF)
+    val homeUrl = "https://www.google.com"
+    var address by remember { mutableStateOf(homeUrl) }
     var pageTitle by remember { mutableStateOf("VELA Browser") }
     var canGoBack by remember { mutableStateOf(false) }
     var canGoForward by remember { mutableStateOf(false) }
-    var loading by remember { mutableStateOf(false) }
+    var loading by remember { mutableStateOf(true) }
     val context = LocalContext.current
     val webView = remember {
         WebView(context).apply {
@@ -9971,26 +9972,36 @@ fun VelaBrowserScreen(modifier: Modifier = Modifier) {
                     favicon: android.graphics.Bitmap?
                 ) {
                     url?.let {
-                        currentUrl = it
                         address = it
+                        pageTitle = it
                     }
                     loading = true
+                    canGoBack = view.canGoBack()
+                    canGoForward = view.canGoForward()
                 }
 
                 override fun onPageFinished(view: WebView, url: String?) {
                     url?.let {
-                        currentUrl = it
                         address = it
+                        pageTitle = view.title ?: it
                     }
-                    pageTitle = view.title ?: "VELA Browser"
+                    loading = false
                     canGoBack = view.canGoBack()
                     canGoForward = view.canGoForward()
-                    loading = false
                 }
             }
 
-            webChromeClient = WebChromeClient()
-            loadUrl("https://www.google.com")
+            webChromeClient = object : WebChromeClient() {
+                override fun onProgressChanged(view: WebView?, newProgress: Int) {
+                    loading = newProgress < 100
+                }
+
+                override fun onReceivedTitle(view: WebView?, title: String?) {
+                    pageTitle = title ?: "VELA Browser"
+                }
+            }
+
+            loadUrl(homeUrl)
         }
     }
 
@@ -10006,7 +10017,17 @@ fun VelaBrowserScreen(modifier: Modifier = Modifier) {
             else -> "https://$value"
         }
 
+        address = url
         webView.loadUrl(url)
+    }
+
+    fun goHome() {
+        address = homeUrl
+        webView.loadUrl(homeUrl)
+    }
+
+    BackHandler(enabled = canGoBack) {
+        webView.goBack()
     }
 
     DisposableEffect(webView) {
@@ -10019,81 +10040,164 @@ fun VelaBrowserScreen(modifier: Modifier = Modifier) {
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(Color(0xFF101020))
-            .padding(10.dp)
+            .background(
+                Brush.verticalGradient(
+                    listOf(Color(0xFF0B1026), Color(0xFF101020))
+                )
+            )
+            .padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        Text(
-            "VELA WEB BROWSER",
-            color = Color(0xFFB7A5FF),
-            fontSize = 17.sp,
-            fontWeight = FontWeight.Bold
-        )
-
-        Spacer(Modifier.height(8.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                modifier = Modifier
+                    .size(42.dp)
+                    .background(
+                        Brush.linearGradient(
+                            listOf(Color(0xFF8B5CF6), Color(0xFF3B82F6))
+                        ),
+                        RoundedCornerShape(14.dp)
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    "V",
+                    color = Color.White,
+                    fontSize = 20.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+            Spacer(Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    "VELA WEB BROWSER",
+                    color = accent,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    pageTitle,
+                    color = Color.White.copy(alpha = 0.58f),
+                    fontSize = 12.sp,
+                    maxLines = 1,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                )
+            }
+            Text(
+                if (loading) "LOADING" else "READY",
+                color = if (loading) accent else Color.White.copy(alpha = 0.45f),
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Bold
+            )
+        }
 
         OutlinedTextField(
             value = address,
             onValueChange = { address = it },
             modifier = Modifier.fillMaxWidth(),
             singleLine = true,
+            shape = RoundedCornerShape(18.dp),
             label = { Text("Website or search") },
             trailingIcon = {
                 Text(
                     "GO",
-                    color = Color(0xFFB7A5FF),
+                    color = accent,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold,
                     modifier = Modifier
                         .clickable { navigateTo(address) }
                         .padding(12.dp)
                 )
-            }
+            },
+            colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
+                focusedBorderColor = accent,
+                unfocusedBorderColor = Color.White.copy(alpha = 0.18f),
+                focusedLabelColor = accent,
+                unfocusedLabelColor = Color.White.copy(alpha = 0.55f),
+                focusedTextColor = Color.White,
+                unfocusedTextColor = Color.White,
+                cursorColor = accent
+            )
         )
-
-        Spacer(Modifier.height(8.dp))
 
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            OutlinedButton(
-                onClick = {
-                    if (webView.canGoBack()) webView.goBack()
-                },
-                enabled = canGoBack
-            ) { Text("←") }
-
-            OutlinedButton(
-                onClick = {
-                    if (webView.canGoForward()) webView.goForward()
-                },
-                enabled = canGoForward
-            ) { Text("→") }
-
-            OutlinedButton(
+            VelaBrowserNavButton(
+                label = "←",
+                enabled = canGoBack,
+                onClick = { webView.goBack() }
+            )
+            VelaBrowserNavButton(
+                label = "→",
+                enabled = canGoForward,
+                onClick = { webView.goForward() }
+            )
+            VelaBrowserNavButton(
+                label = "↻",
+                enabled = true,
                 onClick = { webView.reload() }
-            ) { Text("↻") }
-
+            )
+            Spacer(Modifier.weight(1f))
             OutlinedButton(
-                onClick = {
-                    address = "https://www.google.com"
-                    navigateTo(address)
-                }
-            ) { Text("HOME") }
+                onClick = { goHome() },
+                shape = RoundedCornerShape(50),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White)
+            ) {
+                Text(
+                    "HOME",
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
         }
 
         if (loading) {
-            Text(
-                "Loading: $pageTitle",
-                color = Color(0xFFB7A5FF),
-                fontSize = 12.sp
+            androidx.compose.material3.LinearProgressIndicator(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(3.dp),
+                color = accent
             )
+        } else {
+            Spacer(Modifier.height(3.dp))
         }
 
-        AndroidView(
-            factory = { webView },
+        androidx.compose.material3.Surface(
             modifier = Modifier
                 .fillMaxWidth()
-                .weight(1f)
-                .padding(top = 8.dp)
-        )
+                .weight(1f),
+            shape = RoundedCornerShape(20.dp),
+            color = Color.White,
+            border = androidx.compose.foundation.BorderStroke(
+                1.dp,
+                Color.White.copy(alpha = 0.12f)
+            )
+        ) {
+            AndroidView(
+                factory = { webView },
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clip(RoundedCornerShape(20.dp))
+            )
+        }
+    }
+}
+
+@Composable
+private fun VelaBrowserNavButton(
+    label: String,
+    enabled: Boolean,
+    onClick: () -> Unit
+) {
+    OutlinedButton(
+        onClick = onClick,
+        enabled = enabled,
+        shape = RoundedCornerShape(14.dp),
+        colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White)
+    ) {
+        Text(label, fontSize = 18.sp)
     }
 }
